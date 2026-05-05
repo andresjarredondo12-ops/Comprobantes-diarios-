@@ -11,7 +11,6 @@ body {
     margin: 20px;
     background: #f4f4f4;
 }
-
 .container {
     max-width: 600px;
     margin: auto;
@@ -19,20 +18,17 @@ body {
     padding: 20px;
     border-radius: 10px;
 }
-
 input, button {
     width: 100%;
     padding: 10px;
     margin-top: 10px;
 }
-
 canvas {
     border: 1px solid black;
     width: 100%;
     height: 200px;
     touch-action: none;
 }
-
 .hidden {
     display: none;
 }
@@ -61,27 +57,28 @@ canvas {
     <button onclick="limpiarFirma()">Limpiar Firma</button>
 
     <button onclick="guardarRemito()">Guardar Remito</button>
+
     <h3>Remitos guardados</h3>
-<table border="1" width="100%">
-    <thead>
-        <tr>
-            <th>Usuario</th>
-            <th>Cliente</th>
-            <th>Monto</th>
-            <th>Fecha</th>
-        </tr>
-    </thead>
-    <tbody id="tablaRemitos"></tbody>
-</table>
+    <table border="1" width="100%">
+        <thead>
+            <tr>
+                <th>Usuario</th>
+                <th>Cliente</th>
+                <th>Monto</th>
+                <th>Fecha</th>
+            </tr>
+        </thead>
+        <tbody id="tablaRemitos"></tbody>
+    </table>
 </div>
-<!-- 🔥 FIREBASE -->
- 
+
+<!-- FIREBASE -->
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, addDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, addDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
 const firebaseConfig = {
-  apiKey: "AIzaSyC...",
+  apiKey: "TU_API_KEY",
   authDomain: "remitos-de-entrega.firebaseapp.com",
   projectId: "remitos-de-entrega",
   storageBucket: "remitos-de-entrega.appspot.com",
@@ -90,14 +87,14 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
 const db = getFirestore(app);
 
-// 👉 hacer global
+// Exponer funciones
 window.db = db;
-window.addDoc = addDoc;
 window.collection = collection;
+window.addDoc = addDoc;
 window.onSnapshot = onSnapshot;
+window.serverTimestamp = serverTimestamp;
 </script>
 
 <script>
@@ -109,30 +106,24 @@ let dibujando = false;
 // LOGIN
 function login() {
     const nombre = document.getElementById("username").value;
-    if (!nombre) {
-        alert("Ingrese un nombre");
-        return;
-    }
+    if (!nombre) return alert("Ingrese un nombre");
+
     usuario = nombre;
     localStorage.setItem("usuario", usuario);
 
     document.getElementById("loginDiv").classList.add("hidden");
     document.getElementById("appDiv").classList.remove("hidden");
 
-    actualizarFechaHora();
     escucharRemitos();
 }
 
-// FECHA AUTOMÁTICA
+// FECHA
 function actualizarFechaHora() {
-    const now = new Date();
-    document.getElementById("fechaHora").innerText = now.toLocaleString();
+    document.getElementById("fechaHora").innerText = new Date().toLocaleString();
 }
 setInterval(actualizarFechaHora, 1000);
 
-
-let dibujando = false;
-
+// CANVAS
 function obtenerPosicion(e) {
     const rect = canvas.getBoundingClientRect();
     return {
@@ -159,6 +150,12 @@ function dibujar(e) {
 function detenerDibujo() {
     dibujando = false;
 }
+
+function limpiarFirma() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+// FIRESTORE LISTENER
 function escucharRemitos() {
     onSnapshot(collection(db, "remitos"), (snapshot) => {
         const tabla = document.getElementById("tablaRemitos");
@@ -167,58 +164,45 @@ function escucharRemitos() {
         snapshot.forEach(doc => {
             const r = doc.data();
 
+            const fecha = r.fecha?.toDate
+                ? r.fecha.toDate().toLocaleString()
+                : "Sin fecha";
+
             tabla.innerHTML += `
                 <tr>
                     <td>${r.usuario}</td>
                     <td>${r.nombre}</td>
                     <td>$${r.monto}</td>
-                    <td>${new Date(r.fecha.seconds * 1000).toLocaleString()}</td>
+                    <td>${fecha}</td>
                 </tr>
             `;
         });
     });
 }
 
-canvas.addEventListener("mousedown", iniciarDibujo);
-canvas.addEventListener("mousemove", dibujar);
-canvas.addEventListener("mouseup", detenerDibujo);
-
-canvas.addEventListener("touchstart", iniciarDibujo);
-canvas.addEventListener("touchmove", dibujar);
-canvas.addEventListener("touchend", detenerDibujo);
-
-function limpiarFirma() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-}
-
-// GUARDAR REMITO
+// GUARDAR
 async function guardarRemito() {
     const codigo = document.getElementById("codigoCliente").value;
     const nombre = document.getElementById("nombreCliente").value;
     const monto = document.getElementById("monto").value;
-    const fecha = new Date();
     const firma = canvas.toDataURL();
 
     if (!codigo || !nombre || !monto) {
-        alert("Complete todos los campos");
-        return;
+        return alert("Complete todos los campos");
     }
 
-    const remito = {
-        usuario,
-        codigo,
-        nombre,
-        monto,
-        fecha,
-        firma
-    };
-
     try {
-        await addDoc(collection(db, "remitos"), remito);
+        await addDoc(collection(db, "remitos"), {
+            usuario,
+            codigo,
+            nombre,
+            monto,
+            firma,
+            fecha: serverTimestamp()
+        });
 
-        alert("Remito guardado en Firebase ✅");
+        alert("Guardado ✅");
 
-        // limpiar campos
         document.getElementById("codigoCliente").value = "";
         document.getElementById("nombreCliente").value = "";
         document.getElementById("monto").value = "";
@@ -229,42 +213,9 @@ async function guardarRemito() {
         alert("Error al guardar");
     }
 }
-// EXPORTAR A EXCEL (CSV)
-function exportarExcel() {
-    let remitos = JSON.parse(localStorage.getItem("remitos")) || [];
 
-    if (remitos.length === 0) {
-        alert("No hay datos");
-        return;
-    }
-
-    let csv = "Usuario,Codigo,Cliente,Monto,Fecha\n";
-
-    remitos.forEach(r => {
-        csv += `${r.usuario},${r.codigo},${r.nombre},${r.monto},${r.fecha}\n`;
-    });
-
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = window.URL.createObjectURL(blob);
-
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "remitos.csv";
-    a.click();
-}
-
-// AUTOLOGIN
+// INIT
 window.onload = () => {
-    const userGuardado = localStorage.getItem("usuario");
-
-    if (userGuardado) {
-        usuario = userGuardado;
-        document.getElementById("loginDiv").classList.add("hidden");
-        document.getElementById("appDiv").classList.remove("hidden");
-        actualizarFechaHora();
-        escucharRemitos();
-    }
-
     canvas = document.getElementById("firmaCanvas");
     ctx = canvas.getContext("2d");
 
@@ -275,6 +226,14 @@ window.onload = () => {
     canvas.addEventListener("touchstart", iniciarDibujo);
     canvas.addEventListener("touchmove", dibujar);
     canvas.addEventListener("touchend", detenerDibujo);
+
+    const userGuardado = localStorage.getItem("usuario");
+    if (userGuardado) {
+        usuario = userGuardado;
+        document.getElementById("loginDiv").classList.add("hidden");
+        document.getElementById("appDiv").classList.remove("hidden");
+        escucharRemitos();
+    }
 };
 </script>
 
